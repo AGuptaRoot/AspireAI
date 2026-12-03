@@ -53,12 +53,14 @@ AspireAIR/
 │       │   └── users.models.ts         # User schema with hashed passwords
 │       ├── routes/
 │       │   ├── auth.routes.ts          # Public & protected authentication routes
+│       │   ├── builder.routes.ts       # Resume builder CRUD & AI enhancement routes
+│       │   ├── interview.routes.ts     # AI MCQ interview test & evaluation routes
 │       │   ├── resume.routes.ts        # Resume management and AI RAG routes
 │       │   └── users.routes.ts         # User profile routes
 │       ├── schemas/
 │       │   └── user.schemas.ts         # Zod schemas for auth input validation
 │       ├── services/
-│       │   ├── ai.service.ts           # Gemini 3.6 Flash analysis + LangChain MemoryVectorStore RAG
+│       │   ├── ai.service.ts           # Groq AI (ChatGroq) primary LLM + Gemini embeddings RAG
 │       │   ├── email.service.ts        # Nodemailer SMTP transporter with dev fallback
 │       │   └── resumeParser.service.ts # pdf-parse-new & RecursiveCharacterTextSplitter
 │       ├── types/
@@ -179,8 +181,9 @@ The repository includes a dedicated test script (`backend/test-e2e.js`) verifyin
 
 ### Prerequisites
 - **Node.js**: v18.0.0 or higher
-- **MongoDB**: Local MongoDB instance (`mongodb://127.0.0.1:27017`) or MongoDB Atlas URI
-- *(Optional)* **Google Gemini API Key**: For live LLM responses (the system has offline fallbacks built-in)
+- **MongoDB**: Local MongoDB instance (`mongodb://127.0.0.1:27017/aspireAI`) or MongoDB Atlas URI
+- **Groq API Key** (`GROQ_API_KEY`): Primary ultra-fast LLM (`openai/gpt-oss-120b` via `@langchain/groq`)
+- *(Optional)* **Google Gemini API Key** (`GEMINI_API_KEY`): For `deep` RAG vector embeddings (`gemini-embedding-2`) and LLM fallback
 
 ### Step 1: Backend Setup
 ```bash
@@ -191,11 +194,15 @@ Create a `.env` file in `backend/`:
 ```env
 PORT=8000
 NODE_ENV=development
-MONGODB_URI=mongodb://127.0.0.1:27017/aspire_ai
+MONGODB_URI=mongodb://127.0.0.1:27017/aspireAI
 JWT_SECRET=your_super_secret_jwt_key
 JWT_ACCESS_EXPIRES_IN=15m
 JWT_REFRESH_EXPIRES_IN=7d
 CLIENT_URL=http://localhost:5173
+GROQ_API_KEY=your_groq_api_key_here
+GROQ_MODEL=openai/gpt-oss-120b
+GROQ_TEMPERATURE=0.2
+GROQ_MAX_TOKENS=3000
 GEMINI_API_KEY=your_gemini_api_key_here
 GEMINI_MODEL=gemini-3.6-flash
 GEMINI_EMBEDDING_MODEL=gemini-embedding-2

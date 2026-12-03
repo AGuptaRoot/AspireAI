@@ -1,4 +1,5 @@
 import { ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
+import { ChatGroq } from "@langchain/groq";
 import { Document } from "@langchain/core/documents";
 import { MemoryVectorStore } from "@langchain/classic/vectorstores/memory";
 import { jsonrepair } from "jsonrepair";
@@ -58,17 +59,28 @@ export function parseJsonSafely<T = any>(rawText: string, fallback?: T): T {
  * Structured Output: responseMimeType: "application/json"
  */
 export const getChatModel = (
-    temperature: number = config.Gemini.Temperature ?? 0.2,
+    temperature: number = config.Groq.Temperature ?? 0.2,
     jsonMode: boolean = false,
-    maxTokens: number = config.Gemini.MaxTokens ?? 3000
+    maxTokens: number = config.Groq.MaxTokens ?? 3000
 ) => {
-    const apiKey = config.Gemini.ApiKey;
-    if (!apiKey || apiKey === "your_gemini_api_key_here") {
+    const groqApiKey = config.Groq.ApiKey;
+    if (groqApiKey && groqApiKey !== "your_groq_api_key_here") {
+        return new ChatGroq({
+            model: config.Groq.Model || "openai/gpt-oss-120b",
+            apiKey: groqApiKey,
+            temperature,
+            maxTokens,
+            ...(jsonMode ? { modelKwargs: { response_format: { type: "json_object" } } } : {}),
+        });
+    }
+
+    const geminiApiKey = config.Gemini.ApiKey;
+    if (!geminiApiKey || geminiApiKey === "your_gemini_api_key_here") {
         return null;
     }
     return new ChatGoogleGenerativeAI({
         model: config.Gemini.Model || "gemini-2.0-flash",
-        apiKey,
+        apiKey: geminiApiKey,
         temperature,
         maxOutputTokens: maxTokens,
         ...(jsonMode ? { responseMimeType: "application/json" } : {}),
@@ -421,6 +433,7 @@ Instructions:
 - Provide an in-depth, precise, and deeply analytical response grounded in the candidate's resume context.
 - Break down architectural nuances, specific project enhancements, technical interview talking points, and concrete actionable steps.
 - Structure your answer clearly with detailed bullet points and thorough explanations.
+- Format your response cleanly in GitHub-Flavored Markdown (headings, concise single-line bullet points, bold key terms, and tables where helpful) for rendering with react-markdown and remark-gfm.
 - IMPORTANT: Do NOT cut your answer short. Deliver comprehensive, high-depth insights.
 `
                 : `
@@ -434,6 +447,7 @@ ${query}
 Instructions:
 - Analyze the candidate's question thoroughly against their background, projects, and skills.
 - Provide a clear, comprehensive, and well-structured response with concrete suggestions and career advice.
+- Format your response cleanly in GitHub-Flavored Markdown (headings, concise single-line bullet points, bold key terms, and tables where helpful) for rendering with react-markdown and remark-gfm.
 - IMPORTANT: Do NOT cut your answer short. Give a full, detailed, and rich answer without artificial limits.
 `;
 
@@ -1411,6 +1425,7 @@ Instructions:
 - Provide an in-depth, precise, and deeply analytical response grounded in the candidate's resume context.
 - Break down architectural nuances, specific project enhancements, technical interview talking points, and concrete actionable steps.
 - Structure your answer clearly with detailed bullet points and thorough explanations.
+- Format your response cleanly in GitHub-Flavored Markdown (headings, concise single-line bullet points, bold key terms, and tables where helpful) for rendering with react-markdown and remark-gfm.
 - IMPORTANT: Do NOT cut your answer short. Deliver comprehensive, high-depth insights.
 `
                 : `
@@ -1424,6 +1439,7 @@ ${query}
 Instructions:
 - Analyze the candidate's question thoroughly against their background, projects, and skills.
 - Provide a clear, comprehensive, and well-structured response with concrete suggestions and career advice.
+- Format your response cleanly in GitHub-Flavored Markdown (headings, concise single-line bullet points, bold key terms, and tables where helpful) for rendering with react-markdown and remark-gfm.
 - IMPORTANT: Do NOT cut your answer short. Give a full, detailed, and rich answer without artificial limits.
 `;
 
@@ -1445,3 +1461,82 @@ Instructions:
 }
 
 
+
+/**
+ * Analyze a GitHub profile and its latest repositories using Groq AI (JSON mode).
+ */
+export const analyzeGitHubProfileWithAi = async (githubData: {
+    profile: any;
+    repos: Array<{
+        name: string;
+        description: string;
+        language: string;
+        stars: number;
+        forks: number;
+        isFork: boolean;
+        files: Array<{ filePath: string; content: string }>;
+    }>;
+}) => {
+    const fallback = {
+        techStack: {
+            frontend: [] as string[],
+            backend: [] as string[],
+            database: [] as string[],
+            language: Array.from(new Set(githubData.repos.map((r) => r.language).filter((l) => l && l !== "Unknown"))),
+            styling: [] as string[],
+            tools: [] as string[],
+        },
+        qualityAnalysis: {
+            score: 60,
+            hasDocs: githubData.repos.some((r) => r.files.some((f) => f.filePath.endsWith(".md"))),
+            hasTypeScript: githubData.repos.some((r) => r.files.some((f) => f.filePath === "tsconfig.json")),
+            hasLinting: githubData.repos.some((r) => r.files.some((f) => f.filePath.includes("eslint"))),
+            hasDocker: githubData.repos.some((r) => r.files.some((f) => f.filePath.includes("docker"))),
+            strengths: ["Active GitHub repositories detected"],
+            gaps: ["AI analysis unavailable; showing heuristic summary"],
+        },
+        aiSummary: `Analyzed ${githubData.repos.length} recent repositories for ${githubData.profile.username}.`,
+    };
+
+    const model = getChatModel(0.2, true, 2500);
+    if (!model) return fallback;
+
+    const prompt = `Analyze this GitHub developer profile and their latest repositories.
+Return ONLY valid JSON matching this exact structure:
+{
+  "techStack": {
+    "frontend": ["string"],
+    "backend": ["string"],
+    "database": ["string"],
+    "language": ["string"],
+    "styling": ["string"],
+    "tools": ["string"]
+  },
+  "qualityAnalysis": {
+    "score": 0-100,
+    "hasDocs": boolean,
+    "hasTypeScript": boolean,
+    "hasLinting": boolean,
+    "hasDocker": boolean,
+    "strengths": ["concise single-line point"],
+    "gaps": ["concise single-line point"]
+  },
+  "aiSummary": "2-3 sentence developer profile summary"
+}
+
+Profile:
+${JSON.stringify(githubData.profile)}
+
+Repositories & Key Files:
+${JSON.stringify(githubData.repos)}
+`;
+
+    try {
+        const response = await model.invoke(prompt);
+        const rawText = typeof response.content === "string" ? response.content : JSON.stringify(response.content);
+        return parseJsonSafely(rawText, fallback);
+    } catch (err: any) {
+        console.warn("GitHub AI analysis error, using fallback:", err.message);
+        return fallback;
+    }
+};

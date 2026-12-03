@@ -11,6 +11,7 @@ import DashboardPage from "./pages/DashboardPage";
 import InterviewPage from "./pages/InterviewPage";
 import InterviewResultPage from "./pages/InterviewResultPage";
 import ResumeBuilderPage from "./pages/ResumeBuilderPage";
+import GitHubAnalyzerPage from "./pages/GitHubAnalyzerPage";
 import ProfilePage from "./pages/ProfilePage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import RouteErrorBoundary from "./components/RouteErrorBoundary";
@@ -73,6 +74,15 @@ const router = createBrowserRouter([
         element: (
             <ProtectedRoute>
                 <InterviewResultPage />
+            </ProtectedRoute>
+        ),
+        errorElement: <RouteErrorBoundary />,
+    },
+    {
+        path: "/github",
+        element: (
+            <ProtectedRoute>
+                <GitHubAnalyzerPage />
             </ProtectedRoute>
         ),
         errorElement: <RouteErrorBoundary />,

@@ -8,6 +8,7 @@ import userRouter from "./routes/users.routes.js";
 import resumeRouter from "./routes/resume.routes.js";
 import interviewRouter from "./routes/interview.routes.js";
 import builderRouter from "./routes/builder.routes.js";
+import githubRouter from "./routes/github.routes.js";
 
 const app = express();
 
@@ -58,6 +59,7 @@ app.use("/api/users", userRouter);
 app.use("/api/resume", resumeRouter);
 app.use("/api/interview", interviewRouter);
 app.use("/api/builder", builderRouter);
+app.use("/api/github", githubRouter);
 
 // 5. 404 Handler
 app.use((req: Request, res: Response) => {

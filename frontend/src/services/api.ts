@@ -270,6 +270,20 @@ export const api = {
             onDone?: (data?: any) => void
         ) => streamSse("/api/builder/ai-write/stream", payload, onChunk, onDone),
     },
+
+    github: {
+        analyze: (payload: { username: string; repoLimit?: number }) =>
+            request<ApiResponse<any>>("/api/github/analyze", {
+                method: "POST",
+                body: JSON.stringify(payload),
+            }),
+
+        getHistory: () =>
+            request<ApiResponse<any[]>>("/api/github/history"),
+
+        getById: (id: string) =>
+            request<ApiResponse<any>>(`/api/github/${id}`),
+    },
 };
 
 /**

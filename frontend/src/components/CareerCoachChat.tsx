@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useAppStore } from "../store/useAppStore";
 import {
     Send,
@@ -253,7 +255,7 @@ export const CareerCoachChat: React.FC = () => {
                                 className={`max-w-[80%] rounded-2xl p-4 text-xs sm:text-sm leading-relaxed ${
                                     msg.role === "user"
                                         ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20 rounded-br-sm"
-                                        : "bg-slate-800/90 text-slate-200 border border-slate-700/80 rounded-bl-sm shadow-md whitespace-pre-wrap"
+                                        : "bg-slate-800/90 text-slate-200 border border-slate-700/80 rounded-bl-sm shadow-md"
                                 }`}
                             >
                                 {msg.role === "assistant" && (
@@ -286,7 +288,56 @@ export const CareerCoachChat: React.FC = () => {
                                 )}
 
                                 <div className="space-y-1">
-                                    {msg.content}
+                                    {msg.role === "assistant" ? (
+                                        <Markdown
+                                            remarkPlugins={[remarkGfm]}
+                                            components={{
+                                                h1: ({ children }) => <h1 className="text-base font-bold text-white mt-2 mb-1">{children}</h1>,
+                                                h2: ({ children }) => <h2 className="text-sm font-bold text-indigo-300 mt-2 mb-1">{children}</h2>,
+                                                h3: ({ children }) => <h3 className="text-xs sm:text-sm font-semibold text-purple-300 mt-1.5 mb-0.5">{children}</h3>,
+                                                p: ({ children }) => <p className="text-slate-200 leading-relaxed mb-1.5 last:mb-0">{children}</p>,
+                                                ul: ({ children }) => <ul className="list-disc list-inside space-y-1 my-1.5 text-slate-200">{children}</ul>,
+                                                ol: ({ children }) => <ol className="list-decimal list-inside space-y-1 my-1.5 text-slate-200">{children}</ol>,
+                                                li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+                                                strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
+                                                em: ({ children }) => <em className="italic text-indigo-200">{children}</em>,
+                                                code: ({ children, className }) => {
+                                                    const isBlock = className?.includes("language-");
+                                                    return isBlock ? (
+                                                        <pre className="bg-slate-950/80 border border-slate-700/70 rounded-lg p-2.5 my-2 overflow-x-auto text-xs text-indigo-200">
+                                                            <code>{children}</code>
+                                                        </pre>
+                                                    ) : (
+                                                        <code className="bg-slate-900/90 text-indigo-300 px-1.5 py-0.5 rounded text-xs font-mono border border-slate-700/50">
+                                                            {children}
+                                                        </code>
+                                                    );
+                                                },
+                                                blockquote: ({ children }) => (
+                                                    <blockquote className="border-l-2 border-indigo-500 pl-3 my-2 text-slate-300 italic">
+                                                        {children}
+                                                    </blockquote>
+                                                ),
+                                                table: ({ children }) => (
+                                                    <div className="overflow-x-auto my-2 rounded-lg border border-slate-700/70">
+                                                        <table className="w-full text-left text-xs border-collapse">{children}</table>
+                                                    </div>
+                                                ),
+                                                thead: ({ children }) => <thead className="bg-slate-900/80 text-indigo-300">{children}</thead>,
+                                                th: ({ children }) => <th className="px-2.5 py-1.5 font-semibold border-b border-slate-700/70">{children}</th>,
+                                                td: ({ children }) => <td className="px-2.5 py-1.5 border-b border-slate-700/40 text-slate-200">{children}</td>,
+                                                a: ({ href, children }) => (
+                                                    <a href={href} target="_blank" rel="noreferrer" className="text-indigo-400 hover:text-indigo-300 underline">
+                                                        {children}
+                                                    </a>
+                                                ),
+                                            }}
+                                        >
+                                            {msg.content}
+                                        </Markdown>
+                                    ) : (
+                                        msg.content
+                                    )}
                                 </div>
 
                                 {/* Vector sources preview */}

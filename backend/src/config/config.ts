@@ -17,6 +17,12 @@ export const config = {
         Temperature: parseFloat(process.env.GEMINI_TEMPERATURE || "0.2"), // 0.2-0.4 for deterministic output
         MaxTokens: parseInt(process.env.GEMINI_MAX_TOKENS || "3000", 10), // Tightly capped token limit
     },
+    Groq: {
+        ApiKey: process.env.GROQ_API_KEY || "",
+        Model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+        Temperature: parseFloat(process.env.GROQ_TEMPERATURE || "0.2"),
+        MaxTokens: parseInt(process.env.GROQ_MAX_TOKENS || "3000", 10),
+    },
     OpenRouter: {
         ApiKey: process.env.OPENROUTER_API_KEY || "",
         Model: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct", // High-throughput alternative
