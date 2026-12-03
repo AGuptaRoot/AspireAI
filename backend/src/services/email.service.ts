@@ -7,6 +7,18 @@ interface EmailResult {
     error?: string;
 }
 
+const createEmailTransporter = () =>
+    nodemailer.createTransport({
+        host: "smtp.gmail.com",
+        port: 465,
+        secure: true,
+        family: 4,
+        auth: {
+            user: config.Email.User,
+            pass: config.Email.AppPassword.replace(/\s+/g, ""), // strip any spaces from app password
+        },
+    } as any);
+
 /**
  * Send OTP verification email to user
  */
@@ -20,16 +32,7 @@ const sendOtpEmail = async (toEmail: string, otp: number, username: string = "Us
             };
         }
 
-        const transporter = nodemailer.createTransport({
-            service: config.Email.Service,
-            host: "smtp.gmail.com",
-            port: 465,
-            secure: true,
-            auth: {
-                user: config.Email.User,
-                pass: config.Email.AppPassword.replace(/\s+/g, ""), // strip any spaces from app password
-            },
-        });
+        const transporter = createEmailTransporter();
 
         const mailOptions = {
             from: config.Email.From,
@@ -93,16 +96,7 @@ export const sendPasswordResetEmail = async (
             };
         }
 
-        const transporter = nodemailer.createTransport({
-            service: config.Email.Service,
-            host: "smtp.gmail.com",
-            port: 465,
-            secure: true,
-            auth: {
-                user: config.Email.User,
-                pass: config.Email.AppPassword.replace(/\s+/g, ""),
-            },
-        });
+        const transporter = createEmailTransporter();
 
         const mailOptions = {
             from: config.Email.From,
