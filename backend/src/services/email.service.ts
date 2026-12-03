@@ -13,33 +13,86 @@ const createEmailTransporter = () =>
         port: 465,
         secure: true,
         family: 4,
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
         auth: {
             user: config.Email.User,
             pass: config.Email.AppPassword.replace(/\s+/g, ""), // strip any spaces from app password
         },
     } as any);
 
+const deliverEmail = async ({
+    to,
+    subject,
+    text,
+    html,
+    otp,
+    label,
+}: {
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+    otp: number;
+    label: string;
+}): Promise<EmailResult> => {
+    try {
+        const resendKey = process.env.RESEND_API_KEY;
+        if (resendKey) {
+            const res = await fetch("https://api.resend.com/emails", {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${resendKey}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    from: process.env.RESEND_FROM || "AspireAI <onboarding@resend.dev>",
+                    to: [to],
+                    subject,
+                    text,
+                    html,
+                }),
+            });
+            const data: any = await res.json();
+            if (!res.ok) {
+                throw new Error(data?.message || `Resend error (${res.status})`);
+            }
+            console.log(`✉️ ${label} sent via Resend to ${to}: ${data.id}`);
+            return { success: true, messageId: data.id };
+        }
+
+        if (!config.Email.AppPassword || config.Email.AppPassword.trim() === "") {
+            console.warn(`⚠️ [DEV MODE] Email credentials not configured. ${label} OTP for ${to}: ${otp}`);
+            return { success: true, messageId: "dev-mock-mode" };
+        }
+
+        const transporter = createEmailTransporter();
+        const info = await transporter.sendMail({
+            from: config.Email.From,
+            to,
+            subject,
+            text,
+            html,
+        });
+        console.log(`✉️ ${label} sent to ${to}: ${info.messageId}`);
+        return { success: true, messageId: info.messageId };
+    } catch (error: any) {
+        console.error(`❌ Failed to send ${label.toLowerCase()} via SMTP:`, error.message);
+        console.warn(`ℹ️ [DEV FALLBACK] ${label} OTP for ${to}: ${otp}`);
+        return { success: false, error: error.message };
+    }
+};
+
 /**
  * Send OTP verification email to user
  */
 const sendOtpEmail = async (toEmail: string, otp: number, username: string = "User"): Promise<EmailResult> => {
-    try {
-        if (!config.Email.AppPassword || config.Email.AppPassword.trim() === "") {
-            console.warn(`⚠️ [DEV MODE] Email credentials not configured. OTP for ${toEmail}: ${otp}`);
-            return {
-                success: true,
-                messageId: "dev-mock-mode",
-            };
-        }
-
-        const transporter = createEmailTransporter();
-
-        const mailOptions = {
-            from: config.Email.From,
-            to: toEmail,
-            subject: "AspireAI - Verify Your Account",
-            text: `Hello ${username},\n\nYour AspireAI OTP verification code is: ${otp}\nThis code will expire in 5 minutes.\n\nDo not share this code with anyone.`,
-            html: `
+    return deliverEmail({
+        to: toEmail,
+        subject: "AspireAI - Verify Your Account",
+        text: `Hello ${username},\n\nYour AspireAI OTP verification code is: ${otp}\nThis code will expire in 5 minutes.\n\nDo not share this code with anyone.`,
+        html: `
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eaeaea; border-radius: 10px; background-color: #ffffff;">
                 <div style="text-align: center; margin-bottom: 20px;">
                     <h1 style="color: #4F46E5; margin-bottom: 5px;">AspireAI</h1>
@@ -61,22 +114,9 @@ const sendOtpEmail = async (toEmail: string, otp: number, username: string = "Us
                 </div>
             </div>
             `,
-        };
-
-        const info = await transporter.sendMail(mailOptions);
-        console.log(`✉️ Verification email sent to ${toEmail}: ${info.messageId}`);
-        return {
-            success: true,
-            messageId: info.messageId,
-        };
-    } catch (error: any) {
-        console.error("❌ Failed to send email via SMTP:", error.message);
-        console.warn(`ℹ️ [DEV FALLBACK] OTP for ${toEmail}: ${otp}`);
-        return {
-            success: false,
-            error: error.message,
-        };
-    }
+        otp,
+        label: "Verification email",
+    });
 };
 
 /**
@@ -87,23 +127,11 @@ export const sendPasswordResetEmail = async (
     otp: number,
     username: string = "User"
 ): Promise<EmailResult> => {
-    try {
-        if (!config.Email.AppPassword || config.Email.AppPassword.trim() === "") {
-            console.warn(`⚠️ [DEV MODE] Email credentials not configured. Password Reset OTP for ${toEmail}: ${otp}`);
-            return {
-                success: true,
-                messageId: "dev-mock-mode",
-            };
-        }
-
-        const transporter = createEmailTransporter();
-
-        const mailOptions = {
-            from: config.Email.From,
-            to: toEmail,
-            subject: "AspireAI - Reset Your Password",
-            text: `Hello ${username},\n\nYour AspireAI password reset OTP code is: ${otp}\nThis code will expire in 5 minutes.\n\nIf you did not request this, please ignore this email.`,
-            html: `
+    return deliverEmail({
+        to: toEmail,
+        subject: "AspireAI - Reset Your Password",
+        text: `Hello ${username},\n\nYour AspireAI password reset OTP code is: ${otp}\nThis code will expire in 5 minutes.\n\nIf you did not request this, please ignore this email.`,
+        html: `
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eaeaea; border-radius: 10px; background-color: #ffffff;">
                 <div style="text-align: center; margin-bottom: 20px;">
                     <h1 style="color: #4F46E5; margin-bottom: 5px;">AspireAI</h1>
@@ -125,22 +153,9 @@ export const sendPasswordResetEmail = async (
                 </div>
             </div>
             `,
-        };
-
-        const info = await transporter.sendMail(mailOptions);
-        console.log(`✉️ Password reset email sent to ${toEmail}: ${info.messageId}`);
-        return {
-            success: true,
-            messageId: info.messageId,
-        };
-    } catch (error: any) {
-        console.error("❌ Failed to send password reset email via SMTP:", error.message);
-        console.warn(`ℹ️ [DEV FALLBACK] Password Reset OTP for ${toEmail}: ${otp}`);
-        return {
-            success: false,
-            error: error.message,
-        };
-    }
+        otp,
+        label: "Password reset email",
+    });
 };
 
 export { sendOtpEmail };
