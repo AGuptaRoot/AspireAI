@@ -1,11 +1,12 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { GoogleLogin } from "@react-oauth/google";
 import { useAppStore } from "../store/useAppStore";
 import { Sparkles, Mail, Lock, User as UserIcon, Briefcase, AlertCircle, Loader2, ArrowRight } from "lucide-react";
 import Navbar from "../components/Navbar";
 
 export const RegisterPage: React.FC = () => {
-    const { register, authLoading, authError, clearAuthError } = useAppStore();
+    const { register, googleLogin, authLoading, authError, clearAuthError } = useAppStore();
     const [username, setUsername] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -146,6 +147,36 @@ export const RegisterPage: React.FC = () => {
                                 )}
                             </button>
                         </form>
+
+                        {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+                            <>
+                                <div className="my-5 flex items-center gap-3">
+                                    <div className="flex-1 h-px bg-slate-800" />
+                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                        Or sign up with
+                                    </span>
+                                    <div className="flex-1 h-px bg-slate-800" />
+                                </div>
+
+                                <div className="flex justify-center">
+                                    <GoogleLogin
+                                        theme="filled_black"
+                                        shape="pill"
+                                        size="large"
+                                        text="signup_with"
+                                        onSuccess={async (credentialResponse) => {
+                                            if (!credentialResponse.credential) return;
+                                            clearAuthError();
+                                            const ok = await googleLogin(credentialResponse.credential);
+                                            if (ok) navigate("/dashboard", { replace: true });
+                                        }}
+                                        onError={() => {
+                                            clearAuthError();
+                                        }}
+                                    />
+                                </div>
+                            </>
+                        )}
 
                         <div className="mt-6 pt-6 border-t border-slate-800 text-center text-xs text-slate-400">
                             Already have an account?{" "}

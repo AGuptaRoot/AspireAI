@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { User, Resume, ChatMessage, Interview, BuilderResume, UpdateProfilePayload } from "../types";
+import { User, Resume, ChatMessage, Interview, BuilderResume, UpdateProfilePayload, NormalizedJob, SavedJob, JobProvider, SavedJobStatus } from "../types";
 import { api, setAuthToken, getAuthToken } from "../services/api";
 
 interface AppState {
@@ -37,6 +37,7 @@ interface AppState {
     // Auth Actions
     checkAuth: () => Promise<void>;
     login: (payload: { email: string; password: string }) => Promise<boolean>;
+    googleLogin: (credential: string) => Promise<boolean>;
     register: (payload: { username: string; email: string; password: string; profession: string }) => Promise<boolean>;
     verifyOtp: (payload: { email: string; otp: string | number }) => Promise<boolean>;
     resendOtp: (email: string) => Promise<boolean>;
@@ -71,6 +72,30 @@ interface AppState {
     deleteBuilderResume: (id: string) => Promise<boolean>;
     analyzeBuilderResume: (id: string, payload?: { content?: string; blocks?: any[] }) => Promise<boolean>;
     setActiveBuilderResume: (resume: BuilderResume | null) => void;
+
+    // Jobs State & Actions
+    matchedJobs: NormalizedJob[];
+    savedJobs: SavedJob[];
+    jobAccountSkills: string[];
+    jobActiveSkills: string[];
+    jobProvidersStatus: Record<string, string>;
+    jobTotal: number;
+    isFetchingJobs: boolean;
+    jobsError: string | null;
+    fetchMatchedJobs: (params?: {
+        q?: string;
+        skills?: string[];
+        country?: string;
+        providers?: JobProvider[];
+        remoteOnly?: boolean;
+        sort?: "match" | "latest";
+        page?: number;
+        limit?: number;
+    }) => Promise<void>;
+    fetchSavedJobs: () => Promise<void>;
+    toggleSaveJob: (job: NormalizedJob) => Promise<boolean>;
+    updateSavedJobStatus: (id: string, status: SavedJobStatus) => Promise<boolean>;
+    removeSavedJob: (id: string) => Promise<boolean>;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -100,6 +125,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     activeBuilderResume: null,
     isBuilderLoading: false,
     isAnalyzingBuilder: false,
+
+    matchedJobs: [],
+    savedJobs: [],
+    jobAccountSkills: [],
+    jobActiveSkills: [],
+    jobProvidersStatus: {},
+    jobTotal: 0,
+    isFetchingJobs: false,
+    jobsError: null,
 
     checkAuth: async () => {
         set({ isCheckingAuth: true });
@@ -151,6 +185,35 @@ export const useAppStore = create<AppState>((set, get) => ({
                 authLoading: false,
                 authError: err.message || "Failed to log in",
                 pendingVerificationEmail: err.requiresVerification ? email : null,
+            });
+            return false;
+        }
+    },
+
+    googleLogin: async (credential) => {
+        set({ authLoading: true, authError: null });
+        try {
+            const res = await api.auth.googleLogin(credential);
+            if (res.success && res.accessToken && res.user) {
+                setAuthToken(res.accessToken);
+                set({
+                    user: res.user,
+                    isAuthenticated: true,
+                    authLoading: false,
+                    authError: null,
+                    pendingVerificationEmail: null,
+                });
+                get().fetchResumes();
+                get().fetchInterviews();
+                get().fetchBuilderResumes();
+                return true;
+            }
+            set({ authLoading: false, authError: res.message || "Google sign-in failed" });
+            return false;
+        } catch (err: any) {
+            set({
+                authLoading: false,
+                authError: err.message || "Google sign-in failed",
             });
             return false;
         }
@@ -637,5 +700,87 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     setActiveBuilderResume: (resume) => {
         set({ activeBuilderResume: resume });
+    },
+
+    fetchMatchedJobs: async (params) => {
+        set({ isFetchingJobs: true, jobsError: null });
+        try {
+            const res = await api.jobs.match(params);
+            if (res.success) {
+                set({
+                    matchedJobs: res.jobs || [],
+                    jobAccountSkills: res.accountSkills || [],
+                    jobActiveSkills: res.activeSkills || [],
+                    jobProvidersStatus: res.providersStatus || {},
+                    jobTotal: res.total || 0,
+                    isFetchingJobs: false,
+                });
+            } else {
+                set({ isFetchingJobs: false, jobsError: "Failed to load job matches" });
+            }
+        } catch (err: any) {
+            set({ isFetchingJobs: false, jobsError: err.message || "Failed to fetch job matches" });
+        }
+    },
+
+    fetchSavedJobs: async () => {
+        try {
+            const res = await api.jobs.getSaved();
+            if (res.success) {
+                set({ savedJobs: res.savedJobs || [] });
+            }
+        } catch (err: any) {
+            console.error("Failed to load saved jobs:", err.message);
+        }
+    },
+
+    toggleSaveJob: async (job) => {
+        const existing = get().savedJobs.find((s) => s.externalId === job.id);
+        if (existing) {
+            return await get().removeSavedJob(existing._id);
+        }
+        try {
+            const res = await api.jobs.save(job);
+            if (res.success && res.savedJob) {
+                set((state) => ({ savedJobs: [res.savedJob, ...state.savedJobs] }));
+                return true;
+            }
+            return false;
+        } catch (err: any) {
+            console.error("Failed to save job:", err.message);
+            return false;
+        }
+    },
+
+    updateSavedJobStatus: async (id, status) => {
+        try {
+            const res = await api.jobs.updateStatus(id, status);
+            if (res.success && res.savedJob) {
+                set((state) => ({
+                    savedJobs: state.savedJobs.map((j) => (j._id === id ? res.savedJob : j)),
+                }));
+                return true;
+            }
+            return false;
+        } catch (err: any) {
+            console.error("Failed to update saved job status:", err.message);
+            return false;
+        }
+    },
+
+    removeSavedJob: async (id) => {
+        try {
+            const res = await api.jobs.removeSaved(id);
+            if (res.success) {
+                set((state) => ({
+                    savedJobs: state.savedJobs.filter((j) => j._id !== id && j.externalId !== id),
+                }));
+                return true;
+            }
+            return false;
+        } catch (err: any) {
+            console.error("Failed to delete saved job:", err.message);
+            return false;
+        }
     },
 }));

@@ -4,7 +4,9 @@ export interface IUser extends Document {
     _id: mongoose.Types.ObjectId;
     username: string;
     email: string;
-    password: string;
+    password?: string;
+    authProvider?: "local" | "google";
+    googleId?: string;
     profession: string;
     fullName?: string;
     phone?: string;
@@ -41,12 +43,23 @@ const UserSchema = new Schema<IUser>(
         },
         password: {
             type: String,
-            required: [true, "Password is required"],
+            required: function (this: IUser) {
+                return this.authProvider !== "google";
+            },
+        },
+        authProvider: {
+            type: String,
+            enum: ["local", "google"],
+            default: "local",
+        },
+        googleId: {
+            type: String,
+            default: "",
         },
         profession: {
             type: String,
-            required: [true, "Profession is required"],
             trim: true,
+            default: "Candidate",
         },
         fullName: {
             type: String,

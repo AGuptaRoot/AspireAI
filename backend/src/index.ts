@@ -9,15 +9,20 @@ import resumeRouter from "./routes/resume.routes.js";
 import interviewRouter from "./routes/interview.routes.js";
 import builderRouter from "./routes/builder.routes.js";
 import githubRouter from "./routes/github.routes.js";
+import jobsRouter from "./routes/jobs.routes.js";
 
 const app = express();
+
+// Trust reverse proxy (Render / Cloudflare) for secure cookies and client IP
+app.set("trust proxy", 1);
 
 // 1. Initialize MongoDB Connection
 dbConnection();
 
 // 2. Security & Parsing Middlewares
+const normalizedClientUrl = config.Client_Url.replace(/\/+$/, "");
 const allowedOrigins = [
-    config.Client_Url,
+    normalizedClientUrl,
     "http://localhost:5173",
     "http://localhost:3000",
     "http://127.0.0.1:5173",
@@ -60,6 +65,7 @@ app.use("/api/resume", resumeRouter);
 app.use("/api/interview", interviewRouter);
 app.use("/api/builder", builderRouter);
 app.use("/api/github", githubRouter);
+app.use("/api/jobs", jobsRouter);
 
 // 5. 404 Handler
 app.use((req: Request, res: Response) => {

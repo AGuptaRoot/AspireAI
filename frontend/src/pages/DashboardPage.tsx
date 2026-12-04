@@ -21,6 +21,7 @@ import {
     TrendingUp,
     Target,
     ArrowRight,
+    Briefcase,
 } from "lucide-react";
 
 export const DashboardPage: React.FC = () => {
@@ -112,6 +113,14 @@ export const DashboardPage: React.FC = () => {
 
                     {/* Quick Actions */}
                     <div className="flex flex-wrap items-center gap-2.5">
+                        <Link
+                            to="/jobs"
+                            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 shadow-md shadow-cyan-600/20 transition-all cursor-pointer"
+                        >
+                            <Briefcase className="w-4 h-4" />
+                            <span>Find Matching Jobs</span>
+                        </Link>
+
                         <Link
                             to="/builder"
                             className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-md shadow-purple-600/20 transition-all cursor-pointer"

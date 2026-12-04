@@ -1,11 +1,12 @@
 import React, { useState } from "react";
 import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { GoogleLogin } from "@react-oauth/google";
 import { useAppStore } from "../store/useAppStore";
 import { Sparkles, Mail, Lock, AlertCircle, Loader2, ArrowRight, CheckCircle2 } from "lucide-react";
 import Navbar from "../components/Navbar";
 
 export const LoginPage: React.FC = () => {
-    const { login, authLoading, authError, clearAuthError, pendingVerificationEmail } = useAppStore();
+    const { login, googleLogin, authLoading, authError, clearAuthError, pendingVerificationEmail } = useAppStore();
     const [searchParams] = useSearchParams();
     const resetSuccess = searchParams.get("reset") === "success";
     const initialEmail = searchParams.get("email") || "";
@@ -133,6 +134,36 @@ export const LoginPage: React.FC = () => {
                                 )}
                             </button>
                         </form>
+
+                        {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+                            <>
+                                <div className="my-5 flex items-center gap-3">
+                                    <div className="flex-1 h-px bg-slate-800" />
+                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                        Or continue with
+                                    </span>
+                                    <div className="flex-1 h-px bg-slate-800" />
+                                </div>
+
+                                <div className="flex justify-center">
+                                    <GoogleLogin
+                                        theme="filled_black"
+                                        shape="pill"
+                                        size="large"
+                                        text="continue_with"
+                                        onSuccess={async (credentialResponse) => {
+                                            if (!credentialResponse.credential) return;
+                                            clearAuthError();
+                                            const ok = await googleLogin(credentialResponse.credential);
+                                            if (ok) navigate(from, { replace: true });
+                                        }}
+                                        onError={() => {
+                                            clearAuthError();
+                                        }}
+                                    />
+                                </div>
+                            </>
+                        )}
 
                         <div className="mt-6 pt-6 border-t border-slate-800 text-center text-xs text-slate-400">
                             Don't have an account?{" "}

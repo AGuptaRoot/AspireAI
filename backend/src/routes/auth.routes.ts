@@ -4,6 +4,7 @@ import {
     verifyOtp,
     resendOtp,
     login,
+    googleLogin,
     refreshToken,
     logout,
     logoutAll,
@@ -32,6 +33,7 @@ router.post("/resend-otp", validateSchema(resendOtpSchema), resendOtp);
 router.post("/forgot-password", validateSchema(forgotPasswordSchema), forgotPassword);
 router.post("/reset-password", validateSchema(resetPasswordSchema), resetPassword);
 router.post("/login", validateSchema(loginSchema), login);
+router.post("/google", googleLogin);
 router.post("/refresh-token", refreshToken);
 router.post("/logout", logout);
 

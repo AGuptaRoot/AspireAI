@@ -2,16 +2,56 @@ import type { Request, Response } from "express";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
-import userModel from "../models/users.models.js";
+import { OAuth2Client } from "google-auth-library";
+import userModel, { IUser } from "../models/users.models.js";
 import OtpModel from "../models/Otp.model.js";
 import SessionModel from "../models/session.models.js";
 import { config } from "../config/config.js";
 import { sendOtpEmail, sendPasswordResetEmail } from "../services/email.service.js";
 import { generateOtp } from "../utils/generateOtp.js";
 
+const googleClient = new OAuth2Client(config.Google.ClientId || undefined);
+
 // Helper: Generate SHA256 hash
 const hashToken = (token: string): string => {
     return crypto.createHash("sha256").update(token).digest("hex");
+};
+
+const getRefreshCookieOptions = () => {
+    const isProd = config.Node_env === "production";
+    return {
+        httpOnly: true,
+        secure: isProd,
+        sameSite: (isProd ? "none" : "lax") as "none" | "lax",
+        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+    };
+};
+
+// Shared helper to create session + access/refresh tokens + HTTP-only cookie
+const issueAuthSession = async (user: IUser, req: Request, res: Response) => {
+    const refreshToken = jwt.sign(
+        { id: user._id },
+        config.Jwt_Secret,
+        { expiresIn: config.Jwt_Refresh_Expires_In } as jwt.SignOptions
+    );
+
+    const session = await SessionModel.create({
+        user: user._id,
+        refreshTokenHash: hashToken(refreshToken),
+        ip: req.ip || req.socket.remoteAddress || "unknown",
+        userAgent: req.headers["user-agent"] || "unknown",
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    });
+
+    const accessToken = jwt.sign(
+        { id: user._id, sessionId: session._id },
+        config.Jwt_Secret,
+        { expiresIn: config.Jwt_Access_Expires_In } as jwt.SignOptions
+    );
+
+    res.cookie("RefreshToken", refreshToken, getRefreshCookieOptions());
+
+    return accessToken;
 };
 
 /**
@@ -246,7 +286,14 @@ export const login = async (req: Request, res: Response) => {
             });
         }
 
-        // 2. Compare password
+        // 2. Compare password (guard Google-only accounts without a local password)
+        if (!user.password) {
+            return res.status(400).json({
+                success: false,
+                message: "This account uses Google Sign-In. Please click Continue with Google.",
+            });
+        }
+
         const isPasswordMatch = await bcrypt.compare(password, user.password);
         if (!isPasswordMatch) {
             return res.status(401).json({
@@ -279,56 +326,107 @@ export const login = async (req: Request, res: Response) => {
             });
         }
 
-        // 4. Generate Refresh Token
-        const refreshToken = jwt.sign(
-            { id: user._id },
-            config.Jwt_Secret,
-            { expiresIn: config.Jwt_Refresh_Expires_In } as jwt.SignOptions
-        );
-
-        const refreshTokenHash = hashToken(refreshToken);
-
-        // 5. Create Session in Database
-        const session = await SessionModel.create({
-            user: user._id,
-            refreshTokenHash,
-            ip: req.ip || req.socket.remoteAddress || "unknown",
-            userAgent: req.headers["user-agent"] || "unknown",
-            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        });
-
-        // 6. Generate Access Token with embedded sessionId
-        const accessToken = jwt.sign(
-            { id: user._id, sessionId: session._id },
-            config.Jwt_Secret,
-            { expiresIn: config.Jwt_Access_Expires_In } as jwt.SignOptions
-        );
-
-        // 7. Set HTTP-Only Cookie
-        res.cookie("RefreshToken", refreshToken, {
-            httpOnly: true,
-            secure: config.Node_env === "production",
-            sameSite: "lax",
-            maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-        });
+        // 4. Issue tokens & session cookie
+        const accessToken = await issueAuthSession(user, req, res);
 
         return res.status(200).json({
             success: true,
             message: "Logged in successfully",
             accessToken,
-            user: {
-                _id: user._id,
-                username: user.username,
-                email: user.email,
-                profession: user.profession,
-                isVerified: user.isVerified,
-            },
+            user,
         });
     } catch (error: any) {
         console.error("Login error:", error);
         return res.status(500).json({
             success: false,
             message: error.message || "Failed to log in",
+        });
+    }
+};
+
+/**
+ * Google OAuth Sign-In / Sign-Up (ID Token verification)
+ */
+export const googleLogin = async (req: Request, res: Response) => {
+    try {
+        const { credential } = req.body;
+        if (!credential || typeof credential !== "string") {
+            return res.status(400).json({
+                success: false,
+                message: "Google credential token is required.",
+            });
+        }
+
+        if (!config.Google.ClientId) {
+            return res.status(500).json({
+                success: false,
+                message: "GOOGLE_CLIENT_ID is not configured on the backend server.",
+            });
+        }
+
+        const ticket = await googleClient.verifyIdToken({
+            idToken: credential,
+            audience: config.Google.ClientId,
+        });
+
+        const payload = ticket.getPayload();
+        if (!payload?.email || !payload.email_verified) {
+            return res.status(401).json({
+                success: false,
+                message: "Unable to verify Google account email.",
+            });
+        }
+
+        const normalizedEmail = payload.email.toLowerCase().trim();
+        let user = await userModel.findOne({ email: normalizedEmail });
+
+        if (!user) {
+            const baseName = (payload.name || normalizedEmail.split("@")[0] || "candidate")
+                .trim()
+                .slice(0, 40);
+            const safeUsername = baseName.length >= 3 ? baseName : `${baseName}_user`;
+
+            user = await userModel.create({
+                username: safeUsername,
+                fullName: payload.name || safeUsername,
+                email: normalizedEmail,
+                authProvider: "google",
+                googleId: payload.sub,
+                profession: "Candidate",
+                isVerified: true,
+            });
+        } else {
+            let needsSave = false;
+            if (!user.googleId && payload.sub) {
+                user.googleId = payload.sub;
+                needsSave = true;
+            }
+            if (!user.isVerified) {
+                user.isVerified = true;
+                needsSave = true;
+            }
+            if (!user.fullName && payload.name) {
+                user.fullName = payload.name;
+                needsSave = true;
+            }
+            if (needsSave) {
+                await user.save();
+            }
+        }
+
+        const accessToken = await issueAuthSession(user, req, res);
+
+        return res.status(200).json({
+            success: true,
+            message: "Signed in with Google successfully",
+            accessToken,
+            user,
+        });
+    } catch (error: any) {
+        console.error("Google login error:", error);
+        return res.status(401).json({
+            success: false,
+            message: error.message || "Google authentication failed",
         });
     }
 };
@@ -392,12 +490,7 @@ export const refreshToken = async (req: Request, res: Response) => {
         );
 
         // Set rotated cookie
-        res.cookie("RefreshToken", newRefreshToken, {
-            httpOnly: true,
-            secure: config.Node_env === "production",
-            sameSite: "lax",
-            maxAge: 7 * 24 * 60 * 60 * 1000,
-        });
+        res.cookie("RefreshToken", newRefreshToken, getRefreshCookieOptions());
 
         return res.status(200).json({
             success: true,
@@ -432,11 +525,8 @@ export const logout = async (req: Request, res: Response) => {
             await SessionModel.findByIdAndUpdate(req.sessionId, { revoked: true });
         }
 
-        res.clearCookie("RefreshToken", {
-            httpOnly: true,
-            secure: config.Node_env === "production",
-            sameSite: "lax",
-        });
+        const { maxAge: _maxAge, ...clearOpts } = getRefreshCookieOptions();
+        res.clearCookie("RefreshToken", clearOpts);
 
         return res.status(200).json({
             success: true,
@@ -468,11 +558,8 @@ export const logoutAll = async (req: Request, res: Response) => {
             { revoked: true }
         );
 
-        res.clearCookie("RefreshToken", {
-            httpOnly: true,
-            secure: config.Node_env === "production",
-            sameSite: "lax",
-        });
+        const { maxAge: _maxAge, ...clearOpts } = getRefreshCookieOptions();
+        res.clearCookie("RefreshToken", clearOpts);
 
         return res.status(200).json({
             success: true,
@@ -759,11 +846,8 @@ export const resetPassword = async (req: Request, res: Response) => {
         );
 
         // 7. Clear refresh token cookie if present
-        res.clearCookie("RefreshToken", {
-            httpOnly: true,
-            secure: config.Node_env === "production",
-            sameSite: "lax",
-        });
+        const { maxAge: _maxAge, ...clearOpts } = getRefreshCookieOptions();
+        res.clearCookie("RefreshToken", clearOpts);
 
         return res.status(200).json({
             success: true,

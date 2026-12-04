@@ -13,6 +13,7 @@ import {
     X,
     LayoutDashboard,
     GitBranch,
+    Briefcase,
 } from "lucide-react";
 
 const Navbar: React.FC = () => {
@@ -130,6 +131,18 @@ const Navbar: React.FC = () => {
                         >
                             <GitBranch className="w-4 h-4 text-purple-400" />
                             <span>GitHub Analyzer</span>
+                        </Link>
+
+                        <Link
+                            to="/jobs"
+                            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                                isActive("/jobs")
+                                    ? "text-cyan-400 bg-cyan-500/10 border border-cyan-500/25 shadow-sm"
+                                    : "text-slate-300 hover:text-white hover:bg-slate-900/80"
+                            }`}
+                        >
+                            <Briefcase className="w-4 h-4 text-cyan-400" />
+                            <span>Jobs</span>
                         </Link>
                     </nav>
                 ) : (
@@ -271,6 +284,18 @@ const Navbar: React.FC = () => {
                                             </div>
                                             <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:translate-x-0.5 transition-transform" />
                                         </Link>
+
+                                        <Link
+                                            to="/jobs"
+                                            onClick={() => setIsUserMenuOpen(false)}
+                                            className="flex items-center justify-between px-3 py-2.5 rounded-xl text-slate-200 hover:text-white hover:bg-slate-800 transition-all border border-transparent group"
+                                        >
+                                            <div className="flex items-center gap-2.5">
+                                                <Briefcase className="w-4 h-4 text-cyan-400" />
+                                                <span>Skill-Matched Jobs</span>
+                                            </div>
+                                            <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:translate-x-0.5 transition-transform" />
+                                        </Link>
                                     </div>
 
                                     {/* Sign Out Action */}
@@ -344,6 +369,13 @@ const Navbar: React.FC = () => {
                     >
                         <GitBranch className="w-4 h-4 text-purple-400" />
                         <span>GitHub Analyzer</span>
+                    </Link>
+                    <Link
+                        to="/jobs"
+                        className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-200 hover:text-white hover:bg-slate-900"
+                    >
+                        <Briefcase className="w-4 h-4 text-cyan-400" />
+                        <span>Skill-Matched Jobs</span>
                     </Link>
                     <Link
                         to="/profile"

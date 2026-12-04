@@ -132,6 +132,7 @@ export interface ApiResponse<T = any> {
     analysis?: ResumeAnalysis;
     response?: string;
     sources?: string[];
+    mode?: string;
     sessionId?: string;
     messages?: ChatMessage[];
     interview?: Interview;
@@ -141,5 +142,49 @@ export interface ApiResponse<T = any> {
     builderResumes?: BuilderResume[];
     data?: T;
     errors?: Array<{ field: string; message: string }>;
+}
+
+export type JobProvider = "jobicy" | "himalayas" | "arbeitnow" | "remotive";
+export type SavedJobStatus = "saved" | "applied" | "interviewing" | "archived";
+
+export interface NormalizedJob {
+    id: string;
+    provider: JobProvider;
+    title: string;
+    company: string;
+    companyLogo?: string;
+    location: string;
+    remote: boolean;
+    jobType: string;
+    salary?: string;
+    tags: string[];
+    description: string;
+    url: string;
+    publishedAt: string;
+    matchScore?: number;
+    matchedSkills?: string[];
+    missingSkills?: string[];
+}
+
+export interface SavedJob extends Omit<NormalizedJob, "id"> {
+    _id: string;
+    externalId: string;
+    status: SavedJobStatus;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface JobMatchResponse {
+    success: boolean;
+    accountSkills: string[];
+    activeSkills: string[];
+    detectedRole: string;
+    appliedQuery: string;
+    appliedCountry: string;
+    total: number;
+    page: number;
+    limit: number;
+    providersStatus: Record<string, string>;
+    jobs: NormalizedJob[];
 }
 

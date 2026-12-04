@@ -69,6 +69,20 @@ export const ResumeBuilderPage: React.FC = () => {
         fetchBuilderResumes();
     }, [fetchBuilderResumes]);
 
+    // Pre-fill AI generator modal when navigating from Job Matches
+    useEffect(() => {
+        const jobRoleParam = searchParams.get("targetRole");
+        const jobSkillsParam = searchParams.get("skills");
+        if (jobRoleParam) {
+            setAiTargetRole(jobRoleParam);
+            setAiResumeTitle(`Resume - ${jobRoleParam}`);
+            if (jobSkillsParam) {
+                setAiInstructions(`Tailor resume for ${jobRoleParam}. Emphasize experience relevant to: ${jobSkillsParam}.`);
+            }
+            setShowAiModal(true);
+        }
+    }, [searchParams]);
+
     // Handle resume selection via query parameter or default
     useEffect(() => {
         if (resumeIdParam && builderResumes.length > 0) {

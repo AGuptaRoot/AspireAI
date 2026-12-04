@@ -10,6 +10,9 @@ export const config = {
     Jwt_Access_Expires_In: process.env.JWT_ACCESS_EXPIRES_IN || "15m",
     Jwt_Refresh_Expires_In: process.env.JWT_REFRESH_EXPIRES_IN || "7d",
     Client_Url: process.env.CLIENT_URL || "http://localhost:5173",
+    Google: {
+        ClientId: process.env.GOOGLE_CLIENT_ID || "",
+    },
     Gemini: {
         ApiKey: process.env.GEMINI_API_KEY || "",
         Model: process.env.GEMINI_MODEL || "gemini-3.6-flash", // Working fast flash model

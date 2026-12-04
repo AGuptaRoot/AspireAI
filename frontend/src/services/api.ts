@@ -1,4 +1,4 @@
-import { ApiResponse, UpdateProfilePayload } from "../types";
+import { ApiResponse, JobMatchResponse, JobProvider, NormalizedJob, SavedJob, SavedJobStatus, UpdateProfilePayload } from "../types";
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
 
@@ -108,6 +108,12 @@ export const api = {
             request<ApiResponse>("/api/auth/login", {
                 method: "POST",
                 body: JSON.stringify(payload),
+            }),
+
+        googleLogin: (credential: string) =>
+            request<ApiResponse>("/api/auth/google", {
+                method: "POST",
+                body: JSON.stringify({ credential }),
             }),
 
         forgotPassword: (payload: { email: string }) =>
@@ -283,6 +289,51 @@ export const api = {
 
         getById: (id: string) =>
             request<ApiResponse<any>>(`/api/github/${id}`),
+    },
+
+    jobs: {
+        match: (params?: {
+            q?: string;
+            skills?: string[];
+            country?: string;
+            providers?: JobProvider[];
+            remoteOnly?: boolean;
+            sort?: "match" | "latest";
+            page?: number;
+            limit?: number;
+        }) => {
+            const qs = new URLSearchParams();
+            if (params?.q) qs.set("q", params.q);
+            if (params?.skills?.length) qs.set("skills", params.skills.join(","));
+            if (params?.country) qs.set("country", params.country);
+            if (params?.providers?.length) qs.set("providers", params.providers.join(","));
+            if (params?.remoteOnly) qs.set("remoteOnly", "true");
+            if (params?.sort) qs.set("sort", params.sort);
+            if (params?.page) qs.set("page", String(params.page));
+            if (params?.limit) qs.set("limit", String(params.limit));
+            const suffix = qs.toString() ? `?${qs.toString()}` : "";
+            return request<JobMatchResponse>(`/api/jobs/match${suffix}`);
+        },
+
+        getSaved: () =>
+            request<{ success: boolean; savedJobs: SavedJob[] }>("/api/jobs/saved"),
+
+        save: (job: NormalizedJob) =>
+            request<{ success: boolean; savedJob: SavedJob }>("/api/jobs/save", {
+                method: "POST",
+                body: JSON.stringify(job),
+            }),
+
+        updateStatus: (id: string, status: SavedJobStatus) =>
+            request<{ success: boolean; savedJob: SavedJob }>(`/api/jobs/saved/${id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status }),
+            }),
+
+        removeSaved: (id: string) =>
+            request<ApiResponse>(`/api/jobs/saved/${id}`, {
+                method: "DELETE",
+            }),
     },
 };
 
